@@ -36,7 +36,7 @@ const AuthGuard: React.FC<AuthGuardProps> = ({
     return (
       <div className="flex items-center justify-center min-h-[460px] px-4">
         <div className="surface-card max-w-md w-full p-8 text-center space-y-6">
-          <div className="w-16 h-16 mx-auto rounded-2xl bg-white border border-hairline shadow-xs p-2.5 flex items-center justify-center">
+          <div className="w-16 h-16 mx-auto rounded-2xl bg-white dark:bg-[#e8e8e8] border border-hairline dark:border-white/10 shadow-xs p-2.5 flex items-center justify-center">
             <img
               src="/logo-mark.png"
               alt="Daily Life Tracker"

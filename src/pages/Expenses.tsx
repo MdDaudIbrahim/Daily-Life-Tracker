@@ -19,6 +19,7 @@ import {
   Sparkles,
   RotateCcw,
   CreditCard,
+  Check,
 } from 'lucide-react';
 import { format } from 'date-fns';
 import {
@@ -27,16 +28,16 @@ import {
   type Expense,
 } from '../hooks/useExpenses';
 import { useBudgets } from '../hooks/useBudgets';
+import { useAuth } from '../hooks/useAuth';
 import AuthGuard from '../components/AuthGuard';
 import ExpenseAnalyticsDeck from '../components/ExpenseAnalyticsDeck';
 import ExpenseModal from '../components/ExpenseModal';
+import ExpenseReportModal from '../components/ExpenseReportModal';
+import { formatBDT, getMonthKey, parseLocalDate } from '../utils/formatters';
 import {
-  escapeCsvCell,
-  escapeHtml,
-  formatBDT,
-  getMonthKey,
-  parseLocalDate,
-} from '../utils/formatters';
+  exportExpensesToCsv,
+  type ExportWalletContext,
+} from '../utils/expenseExport';
 
 const CATEGORIES = [
   'Food',
@@ -85,6 +86,7 @@ const Expenses: React.FC = () => {
     refetch,
   } = useExpenses();
 
+  const { user, isDemoMode } = useAuth();
   const {
     budgets,
     usingLocalFallback,
@@ -96,6 +98,8 @@ const Expenses: React.FC = () => {
 
   const currentMonthKey = getMonthKey(new Date());
   const [selectedMonth, setSelectedMonth] = useState(currentMonthKey);
+  const [exportNotice, setExportNotice] = useState<string | null>(null);
+  const [isReportModalOpen, setIsReportModalOpen] = useState(false);
 
   // Ledger filters
   const [selectedExpenseMonth, setSelectedExpenseMonth] = useState<string>('all');
@@ -377,134 +381,54 @@ const Expenses: React.FC = () => {
     }
   };
 
-  const handleExportCSV = () => {
-    if (filteredExpenses.length === 0) return;
-    const sorted = [...filteredExpenses].sort(
-      (a, b) => parseLocalDate(b.date).getTime() - parseLocalDate(a.date).getTime()
-    );
-    const headers = ['Date', 'Category', 'Payment Method', 'Note', 'Amount (BDT)'];
-    const rows = sorted.map((exp) => [
-      escapeCsvCell(format(parseLocalDate(exp.date), 'yyyy-MM-dd')),
-      escapeCsvCell(exp.category),
-      escapeCsvCell(exp.payment_method || 'Cash'),
-      escapeCsvCell(exp.note || ''),
-      escapeCsvCell(exp.amount.toFixed(2)),
-    ]);
+  const showExportFeedback = (message: string) => {
+    setExportNotice(message);
+    window.setTimeout(() => {
+      setExportNotice((prev) => (prev === message ? null : prev));
+    }, 2600);
+  };
 
-    const csvContent = [headers.join(','), ...rows.map((r) => r.join(','))].join('\n');
-    const blob = new Blob([csvContent], { type: 'text/csv;charset=utf-8;' });
-    const url = URL.createObjectURL(blob);
-    const link = document.createElement('a');
-    const label = selectedExpenseMonth === 'all' ? 'all' : selectedExpenseMonth;
-    link.href = url;
-    link.download = `daily-life-tracker-expenses_${label}_${format(new Date(), 'yyyy-MM-dd')}.csv`;
-    document.body.appendChild(link);
-    link.click();
-    document.body.removeChild(link);
-    URL.revokeObjectURL(url);
+  const buildExportOptions = () => {
+    let walletContext: ExportWalletContext | null = null;
+    if (selectedExpenseMonth !== 'all') {
+      const targetBudget = getBudgetSummary(selectedExpenseMonth);
+      const [y, m] = selectedExpenseMonth.split('-').map(Number);
+      const monthSpent = expenses
+        .filter((e) => {
+          const d = parseLocalDate(e.date);
+          return d.getFullYear() === y && d.getMonth() + 1 === m;
+        })
+        .reduce((sum, item) => sum + item.amount, 0);
+
+      walletContext = {
+        hasBudget: targetBudget.hasBudget,
+        initialBalance: targetBudget.initialBalance,
+        totalTopUps: targetBudget.totalTopUps,
+        totalFunds: targetBudget.totalFunds,
+        remaining: targetBudget.totalFunds - monthSpent,
+        monthLabel: format(parseLocalDate(`${selectedExpenseMonth}-01`), 'MMMM yyyy'),
+      };
+    }
+
+    return {
+      expenses: filteredExpenses,
+      selectedMonth: selectedExpenseMonth,
+      categoryFilter: selectedCategoryFilter,
+      paymentFilter: selectedPaymentFilter,
+      searchQuery,
+      walletContext,
+      accountLabel: user?.displayName || user?.email || (isDemoMode ? 'Demo Workspace' : undefined),
+    };
+  };
+
+  const handleExportCSV = () => {
+    const filename = exportExpensesToCsv(buildExportOptions());
+    if (filename) showExportFeedback('CSV exported');
   };
 
   const handleExportPDF = () => {
     if (filteredExpenses.length === 0) return;
-    const sorted = [...filteredExpenses].sort(
-      (a, b) => parseLocalDate(b.date).getTime() - parseLocalDate(a.date).getTime()
-    );
-    const totalAmount = sorted.reduce((sum, item) => sum + item.amount, 0);
-    const categoryTotals = sorted.reduce<Record<string, number>>((acc, item) => {
-      acc[item.category] = (acc[item.category] || 0) + item.amount;
-      return acc;
-    }, {});
-
-    const periodLabel =
-      selectedExpenseMonth === 'all'
-        ? 'All Time'
-        : format(parseLocalDate(`${selectedExpenseMonth}-01`), 'MMMM yyyy');
-
-    const safePeriod = escapeHtml(periodLabel);
-    const logoUrl = `${window.location.origin}/logo-mark.png`;
-
-    const transactionRows = sorted
-      .map(
-        (exp) => `
-          <tr>
-            <td>${escapeHtml(format(parseLocalDate(exp.date), 'MMM d, yyyy'))}</td>
-            <td>${escapeHtml(exp.category)}</td>
-            <td>${escapeHtml(exp.payment_method || 'Cash')}</td>
-            <td>${escapeHtml(exp.note || '—')}</td>
-            <td style="text-align:right;font-variant-numeric:tabular-nums;">৳${exp.amount.toFixed(2)}</td>
-          </tr>`
-      )
-      .join('');
-
-    const categoryRows = Object.entries(categoryTotals)
-      .sort(([, a], [, b]) => b - a)
-      .map(
-        ([cat, amt]) => `
-          <tr>
-            <td>${escapeHtml(cat)}</td>
-            <td style="text-align:right;font-variant-numeric:tabular-nums;">৳${amt.toFixed(2)}</td>
-            <td style="text-align:right;font-variant-numeric:tabular-nums;">${((amt / totalAmount) * 100).toFixed(1)}%</td>
-          </tr>`
-      )
-      .join('');
-
-    const reportHtml = `<!DOCTYPE html>
-<html lang="en">
-<head>
-  <meta charset="UTF-8" />
-  <title>Daily Life Tracker — Expense Report (${safePeriod})</title>
-  <style>
-    body { font-family: Inter, Arial, sans-serif; color: #0f172a; padding: 36px; max-width: 860px; margin: 0 auto; }
-    .brand { display: flex; align-items: center; gap: 12px; border-bottom: 2px solid #e2e8f0; padding-bottom: 14px; margin-bottom: 22px; }
-    .brand img { width: 38px; height: 38px; object-fit: contain; }
-    .brand h1 { font-size: 22px; margin: 0; }
-    .meta { color: #64748b; font-size: 12px; margin: 2px 0 0; }
-    .grid { display: grid; grid-template-columns: repeat(4, 1fr); gap: 10px; margin-bottom: 24px; }
-    .card { border: 1px solid #e2e8f0; border-radius: 10px; padding: 12px 14px; background: #f8fafc; }
-    .label { font-size: 10px; text-transform: uppercase; letter-spacing: 0.06em; color: #64748b; }
-    .val { font-size: 18px; font-weight: 700; margin-top: 4px; font-variant-numeric: tabular-nums; }
-    table { width: 100%; border-collapse: collapse; margin: 12px 0 26px; font-size: 12px; }
-    th { text-align: left; padding: 9px 10px; background: #0f172a; color: #fff; font-weight: 600; }
-    td { padding: 8px 10px; border-bottom: 1px solid #e2e8f0; }
-    tr:nth-child(even) { background: #f8fafc; }
-    .footer { text-align: center; font-size: 11px; color: #64748b; margin-top: 28px; }
-  </style>
-</head>
-<body>
-  <div class="brand">
-    <img src="${logoUrl}" alt="Daily Life Tracker" />
-    <div>
-      <h1>Daily Life Tracker — Expense Report</h1>
-      <p class="meta">Period: <strong>${safePeriod}</strong> · Generated ${escapeHtml(format(new Date(), 'MMMM d, yyyy'))}</p>
-    </div>
-  </div>
-  <div class="grid">
-    <div class="card"><div class="label">Initial + Top-Ups (${escapeHtml(selectedMonth)})</div><div class="val">৳${wallet.totalFunds.toFixed(2)}</div></div>
-    <div class="card"><div class="label">Report Total Spent</div><div class="val">৳${totalAmount.toFixed(2)}</div></div>
-    <div class="card"><div class="label">Remaining Left (${escapeHtml(selectedMonth)})</div><div class="val">৳${wallet.remaining.toFixed(2)}</div></div>
-    <div class="card"><div class="label">Transactions</div><div class="val">${sorted.length}</div></div>
-  </div>
-  <h2>Category Summary</h2>
-  <table>
-    <thead><tr><th>Category</th><th style="text-align:right;">Total</th><th style="text-align:right;">Share</th></tr></thead>
-    <tbody>${categoryRows}</tbody>
-  </table>
-  <h2>Transactions</h2>
-  <table>
-    <thead><tr><th>Date</th><th>Category</th><th>Payment</th><th>Note</th><th style="text-align:right;">Amount</th></tr></thead>
-    <tbody>${transactionRows}</tbody>
-  </table>
-  <div class="footer">Daily Life Tracker · Personal Expense Ledger</div>
-</body>
-</html>`;
-
-    const printWindow = window.open('', '_blank', 'noopener,noreferrer');
-    if (printWindow) {
-      printWindow.document.open();
-      printWindow.document.write(reportHtml);
-      printWindow.document.close();
-      setTimeout(() => printWindow.print(), 250);
-    }
+    setIsReportModalOpen(true);
   };
 
   const selectedMonthLabel = format(parseLocalDate(`${selectedMonth}-01`), 'MMMM yyyy');
@@ -600,10 +524,10 @@ const Expenses: React.FC = () => {
 
         {/* Monthly wallet summary */}
         <section className="wallet-card-elevated relative overflow-hidden">
-          {/* Subtle Ambient Glow */}
+          {/* Subtle Ambient Glow (light mode only) */}
           <div
             aria-hidden="true"
-            className={`pointer-events-none absolute -top-24 -right-24 w-64 h-64 rounded-full blur-3xl ${healthBadge.glow}`}
+            className={`pointer-events-none absolute -top-24 -right-24 w-64 h-64 rounded-full blur-3xl dark:hidden ${healthBadge.glow}`}
           />
 
           <div className="relative p-4 sm:p-6 space-y-3.5 sm:space-y-5">
@@ -681,25 +605,25 @@ const Expenses: React.FC = () => {
             {/* Wallet breakdown */}
             {wallet.hasBudget && (
               <div className="grid grid-cols-2 lg:grid-cols-4 gap-2 sm:gap-2.5">
-                <div className="px-3 py-2 sm:px-3.5 sm:py-2.5 rounded-xl bg-surface/90 border border-hairline shadow-xs">
+                <div className="px-3 py-2 sm:px-3.5 sm:py-2.5 rounded-xl bg-surface/90 dark:bg-white/[0.04] border border-hairline dark:border-white/[0.09] shadow-xs">
                   <span className="text-[10px] sm:text-[11px] text-ink-muted block">Initial Balance</span>
                   <span className="metric-num font-mono text-[13px] sm:text-sm font-semibold text-ink mt-0.5 block truncate">
                     {formatBDT(wallet.initialBalance)}
                   </span>
                 </div>
-                <div className="px-3 py-2 sm:px-3.5 sm:py-2.5 rounded-xl bg-surface/90 border border-hairline shadow-xs">
+                <div className="px-3 py-2 sm:px-3.5 sm:py-2.5 rounded-xl bg-surface/90 dark:bg-white/[0.04] border border-hairline dark:border-white/[0.09] shadow-xs">
                   <span className="text-[10px] sm:text-[11px] text-ink-muted block">Extra Top-Ups</span>
                   <span className="metric-num font-mono text-[13px] sm:text-sm font-semibold text-emerald-600 dark:text-emerald-400 mt-0.5 block truncate">
                     +{formatBDT(wallet.totalTopUps)}
                   </span>
                 </div>
-                <div className="px-3 py-2 sm:px-3.5 sm:py-2.5 rounded-xl bg-surface/90 border border-hairline shadow-xs">
+                <div className="px-3 py-2 sm:px-3.5 sm:py-2.5 rounded-xl bg-surface/90 dark:bg-white/[0.04] border border-hairline dark:border-white/[0.09] shadow-xs">
                   <span className="text-[10px] sm:text-[11px] text-ink-muted block">Month Spent</span>
                   <span className="metric-num font-mono text-[13px] sm:text-sm font-semibold text-ink mt-0.5 block truncate">
                     −{formatBDT(monthlyStats.total)}
                   </span>
                 </div>
-                <div className="px-3 py-2 sm:px-3.5 sm:py-2.5 rounded-xl bg-surface/90 border border-hairline shadow-xs">
+                <div className="px-3 py-2 sm:px-3.5 sm:py-2.5 rounded-xl bg-surface/90 dark:bg-white/[0.04] border border-hairline dark:border-white/[0.09] shadow-xs">
                   <span className="text-[10px] sm:text-[11px] text-ink-muted block truncate">
                     {wallet.dailySafeSpend !== null
                       ? `Safe / Day (${monthlyStats.daysRemaining}d left)`
@@ -896,14 +820,20 @@ const Expenses: React.FC = () => {
               </div>
 
               <div className="flex flex-wrap items-center gap-2">
+                {exportNotice && (
+                  <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-[11px] font-medium bg-emerald-500/12 text-emerald-600 dark:text-emerald-400 border border-emerald-500/25">
+                    <Check size={12} />
+                    <span>{exportNotice}</span>
+                  </span>
+                )}
                 <button
                   type="button"
                   onClick={handleExportCSV}
                   disabled={filteredExpenses.length === 0}
                   className="btn-secondary text-xs py-2"
                 >
-                  <FileSpreadsheet size={15} className="text-emerald-500" />
-                  <span>CSV</span>
+                  <FileSpreadsheet size={15} className="text-emerald-500 dark:text-emerald-400" />
+                  <span>Export CSV</span>
                 </button>
                 <button
                   type="button"
@@ -911,7 +841,7 @@ const Expenses: React.FC = () => {
                   disabled={filteredExpenses.length === 0}
                   className="btn-secondary text-xs py-2"
                 >
-                  <FileText size={15} className="text-rose-500" />
+                  <FileText size={15} className="text-rose-500 dark:text-rose-400" />
                   <span>Print / PDF</span>
                 </button>
               </div>
@@ -1115,6 +1045,14 @@ const Expenses: React.FC = () => {
           onUpdate={async (id, payload) => {
             await updateExpense(id, payload);
           }}
+        />
+
+        {/* Print / PDF Statement Preview Modal */}
+        <ExpenseReportModal
+          isOpen={isReportModalOpen}
+          options={buildExportOptions()}
+          onClose={() => setIsReportModalOpen(false)}
+          onPrinted={() => showExportFeedback('Statement ready')}
         />
 
         {/* Set Initial Balance Modal */}

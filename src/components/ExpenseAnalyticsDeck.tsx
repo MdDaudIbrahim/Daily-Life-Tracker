@@ -322,8 +322,8 @@ const ExpenseAnalyticsDeck: React.FC<ExpenseAnalyticsDeckProps> = ({
                         <stop offset="95%" stopColor="#10b981" stopOpacity={0.0} />
                       </linearGradient>
                       <linearGradient id="cumSpendGrad" x1="0" y1="0" x2="0" y2="1">
-                        <stop offset="5%" stopColor="#4f46e5" stopOpacity={0.22} />
-                        <stop offset="95%" stopColor="#4f46e5" stopOpacity={0.0} />
+                        <stop offset="5%" stopColor="var(--accent)" stopOpacity={0.28} />
+                        <stop offset="95%" stopColor="var(--accent)" stopOpacity={0.0} />
                       </linearGradient>
                     </defs>
                     <CartesianGrid strokeDasharray="3 3" vertical={false} stroke="var(--chart-grid)" />
@@ -366,7 +366,7 @@ const ExpenseAnalyticsDeck: React.FC<ExpenseAnalyticsDeckProps> = ({
                     <Area
                       type="monotone"
                       dataKey="cumulativeSpend"
-                      stroke="#4f46e5"
+                      stroke="var(--accent)"
                       strokeWidth={2.2}
                       fill="url(#cumSpendGrad)"
                       connectNulls={false}
@@ -454,7 +454,7 @@ const ExpenseAnalyticsDeck: React.FC<ExpenseAnalyticsDeckProps> = ({
 
               {/* Center summary readout */}
               <div className="pointer-events-none absolute inset-0 flex items-center justify-center">
-                <div className="w-[114px] h-[114px] rounded-full bg-elevated/70 border border-hairline/80 flex flex-col items-center justify-center text-center px-2 transition-all duration-200">
+                <div className="w-[114px] h-[114px] rounded-full bg-elevated/70 dark:bg-[#1b1b1b] border border-hairline/80 dark:border-[#343434] flex flex-col items-center justify-center text-center px-2 transition-all duration-200">
                   {activeSlice ? (
                     <>
                       <span className="inline-flex items-center gap-1 text-[10px] font-medium text-ink-secondary max-w-[96px]">

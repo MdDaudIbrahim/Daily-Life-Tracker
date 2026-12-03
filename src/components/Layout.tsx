@@ -91,7 +91,7 @@ const Layout: React.FC = () => {
         {/* Brand Header */}
         <div className="h-16 px-5 flex items-center justify-between border-b border-hairline shrink-0">
           <Link to="/" className="flex items-center gap-2.5 group min-w-0">
-            <div className="w-9 h-9 rounded-xl bg-white border border-hairline shadow-xs flex items-center justify-center p-1 shrink-0 transition-transform duration-150 group-hover:scale-105">
+            <div className="w-9 h-9 rounded-xl bg-white dark:bg-[#e8e8e8] border border-hairline dark:border-white/10 shadow-xs flex items-center justify-center p-1 shrink-0 transition-transform duration-150 group-hover:scale-105">
               <img
                 src="/logo-mark.png"
                 alt="Daily Life Tracker logo"
@@ -181,7 +181,10 @@ const Layout: React.FC = () => {
             >
               <Menu size={20} />
             </button>
-            <Link to="/" className="md:hidden w-7 h-7 rounded-lg bg-white border border-hairline p-0.5 flex items-center justify-center shrink-0">
+            <Link
+              to="/"
+              className="md:hidden w-7 h-7 rounded-lg bg-white dark:bg-[#e8e8e8] border border-hairline dark:border-white/10 p-0.5 flex items-center justify-center shrink-0"
+            >
               <img src="/logo-mark.png" alt="Daily Life Tracker" className="w-full h-full object-contain" />
             </Link>
             <div className="flex items-center gap-2 text-sm min-w-0">
@@ -262,8 +265,8 @@ const NavLinkItem: React.FC<{ item: NavItem; isActive: boolean }> = ({ item, isA
       group relative flex items-center justify-between px-3 py-2.5 rounded-xl text-sm font-medium transition-all duration-150
       ${
         isActive
-          ? 'bg-accent-soft text-accent'
-          : 'text-ink-secondary hover:text-ink hover:bg-elevated'
+          ? 'bg-accent-soft text-accent dark:bg-[#2c2c2c] dark:text-[#ebebeb] dark:border dark:border-[#3d3d3d]'
+          : 'text-ink-secondary hover:text-ink hover:bg-elevated dark:hover:bg-[#282828]'
       }
     `}
   >

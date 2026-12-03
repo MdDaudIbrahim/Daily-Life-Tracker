@@ -372,8 +372,8 @@ const Dashboard: React.FC = () => {
                 >
                   <defs>
                     <linearGradient id="dashSpendGrad" x1="0" y1="0" x2="0" y2="1">
-                      <stop offset="5%" stopColor="#6366f1" stopOpacity={0.35} />
-                      <stop offset="95%" stopColor="#6366f1" stopOpacity={0} />
+                      <stop offset="5%" stopColor="var(--accent)" stopOpacity={0.38} />
+                      <stop offset="95%" stopColor="var(--accent)" stopOpacity={0} />
                     </linearGradient>
                   </defs>
                   <XAxis
@@ -391,13 +391,14 @@ const Dashboard: React.FC = () => {
                       borderRadius: '12px',
                       color: 'var(--text-primary)',
                       fontSize: '12px',
+                      boxShadow: 'var(--shadow-card)',
                     }}
                   />
                   <Area
                     type="monotone"
                     dataKey="amount"
-                    stroke="#6366f1"
-                    strokeWidth={2.25}
+                    stroke="var(--accent)"
+                    strokeWidth={2.4}
                     fill="url(#dashSpendGrad)"
                   />
                 </AreaChart>

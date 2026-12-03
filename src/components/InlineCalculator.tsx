@@ -92,10 +92,10 @@ const InlineCalculator: React.FC<InlineCalculatorProps> = ({
   };
 
   const digitBtnClass =
-    'h-11 sm:h-10 rounded-xl bg-surface border border-hairline hover:border-hairline-strong hover:bg-subtle/70 active:scale-[0.97] text-sm font-mono font-semibold text-ink transition-all flex items-center justify-center select-none';
+    'h-11 sm:h-10 rounded-xl bg-surface dark:bg-[#2a2a2a] border border-hairline dark:border-[#3a3a3a] hover:border-hairline-strong hover:bg-subtle/70 dark:hover:bg-[#343434] active:scale-[0.97] text-sm font-mono font-semibold text-ink transition-all flex items-center justify-center select-none';
 
   const opBtnClass =
-    'h-11 sm:h-10 rounded-xl bg-accent-soft border border-accent/20 hover:bg-accent hover:text-white active:scale-[0.97] text-base font-mono font-semibold text-accent transition-all flex items-center justify-center select-none';
+    'h-11 sm:h-10 rounded-xl bg-accent-soft border border-accent/25 hover:bg-accent hover:text-white active:scale-[0.97] text-base font-mono font-semibold text-accent dark:text-[#a5a9f5] transition-all flex items-center justify-center select-none';
 
   return (
     <div

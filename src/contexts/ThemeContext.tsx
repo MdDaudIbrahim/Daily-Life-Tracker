@@ -18,7 +18,7 @@ export const ThemeProvider: React.FC<{ children: React.ReactNode }> = ({ childre
     root.dataset.theme = theme;
     const metaTheme = document.querySelector('meta[name="theme-color"]');
     if (metaTheme) {
-      metaTheme.setAttribute('content', theme === 'dark' ? '#090A0D' : '#F9FAFB');
+      metaTheme.setAttribute('content', theme === 'dark' ? '#191919' : '#F9FAFB');
     }
     try {
       localStorage.setItem('dlt-theme', theme);
