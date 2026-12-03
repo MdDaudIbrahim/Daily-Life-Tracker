@@ -261,6 +261,100 @@ export const useExpenses = () => {
     [isDemoMode, user]
   );
 
+  const addExpensesBatch = useCallback(
+    async (items: ExpenseInput[]) => {
+      setError(null);
+      if (items.length === 0) return [];
+
+      const sanitized = items.map((item) => ({
+        date: item.date,
+        category: item.category,
+        amount: item.amount,
+        note: item.note?.trim() || '',
+        payment_method: normalizePaymentMethod(item.payment_method),
+      }));
+
+      if (isDemoMode) {
+        const nowTs = Date.now();
+        const nowIso = new Date().toISOString();
+        const created: Expense[] = sanitized.map((item, idx) => ({
+          ...item,
+          id: nowTs + idx,
+          user_id: 'demo-user',
+          created_at: nowIso,
+        }));
+        setExpenses((prev) => {
+          const next = [...created, ...prev];
+          saveDemoExpenses(next);
+          return next;
+        });
+        return created;
+      }
+
+      if (!user) {
+        throw new Error('You must sign in to add expenses.');
+      }
+
+      try {
+        const fullPayloads = sanitized.map((item) => ({
+          ...item,
+          user_id: user.uid,
+        }));
+
+        let { data, error: insertError } = await supabase
+          .from('expenses')
+          .insert(fullPayloads)
+          .select();
+
+        if (insertError && isMissingColumnError(insertError)) {
+          const basePayloads = sanitized.map((item) => ({
+            date: item.date,
+            category: item.category,
+            amount: item.amount,
+            user_id: user.uid,
+          }));
+          const retry = await supabase.from('expenses').insert(basePayloads).select();
+          data = retry.data;
+          insertError = retry.error;
+          if (!insertError && Array.isArray(data)) {
+            data.forEach((row, idx) => {
+              const meta = sanitized[idx];
+              if (meta) {
+                saveLocalMeta(user.uid, Number(row.id), {
+                  note: meta.note,
+                  payment_method: meta.payment_method,
+                });
+              }
+            });
+          }
+        }
+
+        if (insertError) throw insertError;
+
+        const created: Expense[] = (data || []).map((row, idx) => {
+          const fallback = sanitized[idx];
+          return {
+            ...(row as Expense),
+            id: Number(row.id),
+            amount: Number(row.amount),
+            note: typeof row.note === 'string' ? row.note : fallback?.note || '',
+            payment_method: row.payment_method
+              ? normalizePaymentMethod(row.payment_method)
+              : fallback?.payment_method || 'Cash',
+          };
+        });
+
+        setExpenses((prev) => [...created, ...prev]);
+        return created;
+      } catch (err: unknown) {
+        const msg = extractErrorMessage(err, 'Failed to save expenses');
+        setError(msg);
+        throw err;
+      }
+    },
+    [isDemoMode, user]
+  );
+
   const updateExpense = useCallback(
     async (id: number, updates: ExpenseInput) => {
       setError(null);
@@ -422,6 +516,7 @@ export const useExpenses = () => {
     loading,
     error,
     addExpense,
+    addExpensesBatch,
     updateExpense,
     deleteExpense,
     deleteAllExpenses,

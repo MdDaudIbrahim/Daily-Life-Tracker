@@ -52,6 +52,7 @@ I built **Daily Life Tracker** to keep my everyday personal tracking in one ligh
 - **Pacing & Safe Daily Limit:** Automatically calculates remaining balance, budget usage percentage, wallet health status (`On Track`, `Watch Pace`, `Low Balance`), and a daily safe-to-spend target based on remaining days in the month.
 - **Interactive Analytics:** Switch between a **Daily Trend** bar chart (with a dashed safe-limit reference line) and a **Balance Burn-Down** dual area chart, paired with an interactive **Category Distribution** donut chart that cross-filters the transaction list on click.
 - **Ledger & Exports:** Full create/edit/delete support across 20+ preset or custom categories, Bangladesh payment methods (`Cash`, `bKash`, `Nagad`, `Card / Bank`), optional notes, multi-facet search/filters, CSV export, and printable PDF reports.
+- **Built-in Calculator & Multi-Category Entry:** Expandable inline calculator inside the Add Expense modal (supporting direct math expressions like `60+100+100` without `eval`) with per-category summary bars, automatic merging of matching categories, live wallet-balance preview, and single-request batch saving.
 
 ### Daily Routine & Weekly Class Schedule
 - Time-ordered daily habit checklist with completion progress bar, in-place task editing, and a one-click daily reset.
@@ -82,6 +83,10 @@ I built **Daily Life Tracker** to keep my everyday personal tracking in one ligh
 | Interactive Charts & Transaction Filters | Dark Theme |
 | :---: | :---: |
 | <img src="./docs/screenshots/expenses-analytics-light.png" alt="Daily Trend Bar Chart and Category Donut Chart" width="100%" /> | <img src="./docs/screenshots/expenses-dark.png" alt="Expense Tracker in Dark Mode" width="100%" /> |
+
+<p align="center">
+  <img src="./docs/screenshots/expense-calculator-modal.png" alt="Add New Expense Modal with Expandable Calculator and Multi-Category Breakdown" width="92%" />
+</p>
 
 ### Routine Checklist, Weekly Class Schedule & Cloud Notes
 
@@ -143,13 +148,15 @@ I built **Daily Life Tracker** to keep my everyday personal tracking in one ligh
 │   │   ├── AuthButton.tsx         # Sidebar auth state, profile & sign-in controls
 │   │   ├── AuthGuard.tsx          # Protected route gate with Google Auth & Demo CTA
 │   │   ├── ExpenseAnalyticsDeck.tsx # Daily trend, balance burn-down & category donut
+│   │   ├── ExpenseModal.tsx       # Multi-category expense composer & batch saver
+│   │   ├── InlineCalculator.tsx   # Expandable arithmetic keypad inside the modal
 │   │   └── Layout.tsx             # Responsive sidebar shell, topbar & theme switch
 │   ├── contexts/                  # AuthContext & ThemeContext providers
 │   ├── data/demoData.ts           # Realistic sample records for Demo Mode
 │   ├── hooks/                     # Data hooks (expenses, budgets, notes, routines, courses)
 │   ├── lib/                       # Firebase & Supabase client initialization
 │   ├── pages/                     # Dashboard, Expenses, Routine, Notes, Weather, News
-│   ├── utils/formatters.ts        # BDT formatting, local date parsing, CSV/HTML escaping
+│   ├── utils/                     # BDT formatters, safe arithmetic parser, CSV/HTML escaping
 │   ├── App.tsx                    # Route configuration
 │   └── index.css                  # Light/dark CSS variables & reusable UI classes
 ├── index.html

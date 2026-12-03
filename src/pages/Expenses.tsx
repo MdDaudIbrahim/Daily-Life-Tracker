@@ -25,11 +25,11 @@ import {
   useExpenses,
   PAYMENT_METHODS,
   type Expense,
-  type PaymentMethod,
 } from '../hooks/useExpenses';
 import { useBudgets } from '../hooks/useBudgets';
 import AuthGuard from '../components/AuthGuard';
 import ExpenseAnalyticsDeck from '../components/ExpenseAnalyticsDeck';
+import ExpenseModal from '../components/ExpenseModal';
 import {
   escapeCsvCell,
   escapeHtml,
@@ -78,6 +78,7 @@ const Expenses: React.FC = () => {
     loading,
     error,
     addExpense,
+    addExpensesBatch,
     updateExpense,
     deleteExpense,
     deleteAllExpenses,
@@ -105,23 +106,6 @@ const Expenses: React.FC = () => {
   // Add / Edit Expense Modal
   const [isExpenseModalOpen, setIsExpenseModalOpen] = useState(false);
   const [editingExpense, setEditingExpense] = useState<Expense | null>(null);
-  const [formError, setFormError] = useState<string | null>(null);
-  const [submitting, setSubmitting] = useState(false);
-  const [expenseForm, setExpenseForm] = useState<{
-    date: string;
-    category: string;
-    customCategory: string;
-    amount: string;
-    paymentMethod: PaymentMethod;
-    note: string;
-  }>({
-    date: format(new Date(), 'yyyy-MM-dd'),
-    category: 'Food',
-    customCategory: '',
-    amount: '',
-    paymentMethod: 'Cash',
-    note: '',
-  });
 
   // Wallet / Budget Modals
   const [isBalanceModalOpen, setIsBalanceModalOpen] = useState(false);
@@ -309,14 +293,13 @@ const Expenses: React.FC = () => {
     );
   }, [filteredExpenses]);
 
-  const anyModalOpen = isExpenseModalOpen || isBalanceModalOpen || isTopUpModalOpen;
+  const anyWalletModalOpen = isBalanceModalOpen || isTopUpModalOpen;
   useEffect(() => {
-    if (!anyModalOpen) return;
+    if (!anyWalletModalOpen) return;
     const prevOverflow = document.body.style.overflow;
     document.body.style.overflow = 'hidden';
     const onKeyDown = (e: KeyboardEvent) => {
       if (e.key === 'Escape') {
-        setIsExpenseModalOpen(false);
         setIsBalanceModalOpen(false);
         setIsTopUpModalOpen(false);
       }
@@ -326,79 +309,21 @@ const Expenses: React.FC = () => {
       document.body.style.overflow = prevOverflow || '';
       window.removeEventListener('keydown', onKeyDown);
     };
-  }, [anyModalOpen]);
+  }, [anyWalletModalOpen]);
 
   const openAddExpenseModal = () => {
     setEditingExpense(null);
-    setFormError(null);
-    setExpenseForm({
-      date: format(new Date(), 'yyyy-MM-dd'),
-      category: 'Food',
-      customCategory: '',
-      amount: '',
-      paymentMethod: 'Cash',
-      note: '',
-    });
     setIsExpenseModalOpen(true);
   };
 
   const openEditExpenseModal = (expense: Expense) => {
     setEditingExpense(expense);
-    setFormError(null);
-    const isPreset = CATEGORIES.includes(expense.category) && expense.category !== 'Other (Custom)';
-    setExpenseForm({
-      date: expense.date,
-      category: isPreset ? expense.category : 'Other (Custom)',
-      customCategory: isPreset ? '' : expense.category,
-      amount: String(expense.amount),
-      paymentMethod: expense.payment_method || 'Cash',
-      note: expense.note || '',
-    });
     setIsExpenseModalOpen(true);
   };
 
-  const handleSaveExpense = async (e: React.FormEvent) => {
-    e.preventDefault();
-    setFormError(null);
-
-    const parsedAmount = Number.parseFloat(expenseForm.amount);
-    if (Number.isNaN(parsedAmount) || parsedAmount <= 0) {
-      setFormError('Please enter a valid positive amount.');
-      return;
-    }
-
-    const categoryToSave =
-      expenseForm.category === 'Other (Custom)'
-        ? expenseForm.customCategory.trim()
-        : expenseForm.category;
-
-    if (!categoryToSave) {
-      setFormError('Please enter a custom category name.');
-      return;
-    }
-
-    try {
-      setSubmitting(true);
-      const payload = {
-        date: expenseForm.date,
-        category: categoryToSave,
-        amount: parsedAmount,
-        payment_method: expenseForm.paymentMethod,
-        note: expenseForm.note.trim(),
-      };
-
-      if (editingExpense) {
-        await updateExpense(editingExpense.id, payload);
-      } else {
-        await addExpense(payload);
-      }
-      setIsExpenseModalOpen(false);
-      setEditingExpense(null);
-    } catch {
-      setFormError('Failed to save expense. Please try again.');
-    } finally {
-      setSubmitting(false);
-    }
+  const closeExpenseModal = () => {
+    setIsExpenseModalOpen(false);
+    setEditingExpense(null);
   };
 
   const handleSaveInitialBalance = async (e: React.FormEvent) => {
@@ -1172,205 +1097,25 @@ const Expenses: React.FC = () => {
         </div>
 
         {/* Add / Edit Expense Modal */}
-        {isExpenseModalOpen &&
-          createPortal(
-            <div
-              className="fixed inset-0 z-[9999] bg-black/65 backdrop-blur-sm flex items-center justify-center p-4"
-              onClick={() => setIsExpenseModalOpen(false)}
-            >
-              <div
-                className="surface-card w-full max-w-md p-6 shadow-elevated space-y-5 max-h-[92vh] overflow-y-auto"
-                onClick={(e) => e.stopPropagation()}
-                role="dialog"
-                aria-modal="true"
-                aria-labelledby="expense-modal-title"
-              >
-                <div className="flex items-center justify-between">
-                  <h3 id="expense-modal-title" className="text-lg font-bold text-ink">
-                    {editingExpense ? 'Edit Expense' : 'Add New Expense'}
-                  </h3>
-                  <button
-                    type="button"
-                    onClick={() => setIsExpenseModalOpen(false)}
-                    className="p-1.5 rounded-lg text-ink-muted hover:text-ink hover:bg-subtle transition-colors"
-                    aria-label="Close modal"
-                  >
-                    <X size={18} />
-                  </button>
-                </div>
-
-                {formError && (
-                  <div className="p-3 rounded-xl bg-red-500/10 border border-red-500/20 text-xs text-red-500">
-                    {formError}
-                  </div>
-                )}
-
-                <form onSubmit={(e) => void handleSaveExpense(e)} className="space-y-4">
-                  <div className="grid grid-cols-2 gap-3">
-                    <div>
-                      <label htmlFor="exp-date" className="block text-xs font-medium text-ink-secondary mb-1.5">
-                        Date
-                      </label>
-                      <input
-                        id="exp-date"
-                        type="date"
-                        value={expenseForm.date}
-                        onChange={(e) => setExpenseForm({ ...expenseForm, date: e.target.value })}
-                        className="input-field"
-                        required
-                      />
-                    </div>
-                    <div>
-                      <label htmlFor="exp-amt" className="block text-xs font-medium text-ink-secondary mb-1.5">
-                        Amount (BDT ৳)
-                      </label>
-                      <input
-                        id="exp-amt"
-                        type="number"
-                        step="0.01"
-                        min="0.01"
-                        value={expenseForm.amount}
-                        onChange={(e) => setExpenseForm({ ...expenseForm, amount: e.target.value })}
-                        className="input-field font-mono"
-                        placeholder="0.00"
-                        required
-                      />
-                    </div>
-                  </div>
-
-                  {/* Quick Amount Pills */}
-                  <div className="flex flex-wrap items-center gap-1.5">
-                    {QUICK_AMOUNTS.map((amt) => (
-                      <button
-                        key={amt}
-                        type="button"
-                        onClick={() => {
-                          const current = Number.parseFloat(expenseForm.amount) || 0;
-                          setExpenseForm({ ...expenseForm, amount: String(current + amt) });
-                        }}
-                        className="px-2.5 py-1 rounded-lg font-mono text-[11px] bg-elevated border border-hairline hover:border-accent/40 text-ink-secondary hover:text-accent transition-colors"
-                      >
-                        +৳{amt}
-                      </button>
-                    ))}
-                  </div>
-
-                  <div>
-                    <label htmlFor="exp-cat" className="block text-xs font-medium text-ink-secondary mb-1.5">
-                      Category
-                    </label>
-                    <div className="flex flex-wrap gap-1.5 mb-2">
-                      {QUICK_CATEGORIES.map((quickCat) => (
-                        <button
-                          key={quickCat}
-                          type="button"
-                          onClick={() => setExpenseForm({ ...expenseForm, category: quickCat })}
-                          className={`px-2.5 py-1 rounded-full text-[11px] font-medium border transition-colors ${
-                            expenseForm.category === quickCat
-                              ? 'bg-accent text-white border-accent'
-                              : 'bg-elevated border-hairline text-ink-secondary hover:text-ink'
-                          }`}
-                        >
-                          {quickCat}
-                        </button>
-                      ))}
-                    </div>
-                    <select
-                      id="exp-cat"
-                      value={expenseForm.category}
-                      onChange={(e) => setExpenseForm({ ...expenseForm, category: e.target.value })}
-                      className="input-field"
-                    >
-                      {CATEGORIES.map((category) => (
-                        <option key={category} value={category}>
-                          {category}
-                        </option>
-                      ))}
-                    </select>
-                  </div>
-
-                  {expenseForm.category === 'Other (Custom)' && (
-                    <div>
-                      <label
-                        htmlFor="exp-custom-cat"
-                        className="block text-xs font-medium text-ink-secondary mb-1.5"
-                      >
-                        Custom Category
-                      </label>
-                      <input
-                        id="exp-custom-cat"
-                        type="text"
-                        value={expenseForm.customCategory}
-                        onChange={(e) =>
-                          setExpenseForm({ ...expenseForm, customCategory: e.target.value })
-                        }
-                        className="input-field"
-                        placeholder="e.g. Books, Coffee, Freelance tools"
-                        required
-                      />
-                    </div>
-                  )}
-
-                  {/* Payment Method Selector */}
-                  <div>
-                    <span className="block text-xs font-medium text-ink-secondary mb-1.5">
-                      Payment Method
-                    </span>
-                    <div className="grid grid-cols-2 sm:grid-cols-4 gap-1.5">
-                      {PAYMENT_METHODS.map((pm) => (
-                        <button
-                          key={pm}
-                          type="button"
-                          onClick={() => setExpenseForm({ ...expenseForm, paymentMethod: pm })}
-                          className={`py-2 px-2 rounded-xl text-[11px] font-medium border transition-colors ${
-                            expenseForm.paymentMethod === pm
-                              ? 'bg-accent-soft border-accent/40 text-accent'
-                              : 'bg-elevated border-hairline text-ink-secondary hover:text-ink'
-                          }`}
-                        >
-                          {pm}
-                        </button>
-                      ))}
-                    </div>
-                  </div>
-
-                  {/* Note */}
-                  <div>
-                    <label htmlFor="exp-note" className="block text-xs font-medium text-ink-secondary mb-1.5">
-                      Note (optional)
-                    </label>
-                    <input
-                      id="exp-note"
-                      type="text"
-                      value={expenseForm.note}
-                      onChange={(e) => setExpenseForm({ ...expenseForm, note: e.target.value })}
-                      className="input-field"
-                      placeholder="e.g. Lunch at campus, Pathao bike ride"
-                      maxLength={140}
-                    />
-                  </div>
-
-                  <div className="flex gap-2.5 pt-2">
-                    <button
-                      type="button"
-                      onClick={() => setIsExpenseModalOpen(false)}
-                      className="btn-secondary flex-1"
-                    >
-                      Cancel
-                    </button>
-                    <button type="submit" disabled={submitting} className="btn-primary flex-1">
-                      {submitting
-                        ? 'Saving...'
-                        : editingExpense
-                          ? 'Update Expense'
-                          : 'Save Expense'}
-                    </button>
-                  </div>
-                </form>
-              </div>
-            </div>,
-            document.body
-          )}
+        <ExpenseModal
+          isOpen={isExpenseModalOpen}
+          editingExpense={editingExpense}
+          categories={CATEGORIES}
+          quickCategories={QUICK_CATEGORIES}
+          quickAmounts={QUICK_AMOUNTS}
+          walletRemaining={wallet.remaining}
+          hasWalletBudget={wallet.hasBudget}
+          onClose={closeExpenseModal}
+          onSaveSingle={async (payload) => {
+            await addExpense(payload);
+          }}
+          onSaveBatch={async (payloads) => {
+            await addExpensesBatch(payloads);
+          }}
+          onUpdate={async (id, payload) => {
+            await updateExpense(id, payload);
+          }}
+        />
 
         {/* Set Initial Balance Modal */}
         {isBalanceModalOpen &&
