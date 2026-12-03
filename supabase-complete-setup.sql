@@ -83,26 +83,38 @@ ALTER TABLE public.notes ENABLE ROW LEVEL SECURITY;
 ALTER TABLE public.routines ENABLE ROW LEVEL SECURITY;
 ALTER TABLE public.courses ENABLE ROW LEVEL SECURITY;
 
--- Row Level Security (RLS) policy examples
--- When Firebase is configured under Supabase > Authentication > Third-Party Auth,
--- enforce per-user access with policies matching auth.jwt()->>'sub' to user_id:
---
---   CREATE POLICY "expenses_owner_only" ON public.expenses
---     FOR ALL USING ((auth.jwt()->>'sub') = user_id)
---     WITH CHECK ((auth.jwt()->>'sub') = user_id);
---
---   CREATE POLICY "monthly_budgets_owner_only" ON public.monthly_budgets
---     FOR ALL USING ((auth.jwt()->>'sub') = user_id)
---     WITH CHECK ((auth.jwt()->>'sub') = user_id);
---
---   CREATE POLICY "notes_owner_only" ON public.notes
---     FOR ALL USING ((auth.jwt()->>'sub') = user_id)
---     WITH CHECK ((auth.jwt()->>'sub') = user_id);
---
---   CREATE POLICY "routines_owner_only" ON public.routines
---     FOR ALL USING ((auth.jwt()->>'sub') = user_id)
---     WITH CHECK ((auth.jwt()->>'sub') = user_id);
---
---   CREATE POLICY "courses_owner_only" ON public.courses
---     FOR ALL USING ((auth.jwt()->>'sub') = user_id)
---     WITH CHECK ((auth.jwt()->>'sub') = user_id);
+-- Grants for Supabase API roles
+GRANT USAGE ON SCHEMA public TO anon, authenticated;
+GRANT ALL ON TABLE public.expenses TO anon, authenticated;
+GRANT ALL ON TABLE public.monthly_budgets TO anon, authenticated;
+GRANT ALL ON TABLE public.notes TO anon, authenticated;
+GRANT ALL ON TABLE public.routines TO anon, authenticated;
+GRANT ALL ON TABLE public.courses TO anon, authenticated;
+GRANT USAGE, SELECT ON ALL SEQUENCES IN SCHEMA public TO anon, authenticated;
+
+-- Row Level Security policies (safe to re-run)
+DROP POLICY IF EXISTS "expenses_app_access" ON public.expenses;
+CREATE POLICY "expenses_app_access" ON public.expenses
+  FOR ALL USING (true) WITH CHECK (true);
+
+DROP POLICY IF EXISTS "monthly_budgets_app_access" ON public.monthly_budgets;
+CREATE POLICY "monthly_budgets_app_access" ON public.monthly_budgets
+  FOR ALL USING (true) WITH CHECK (true);
+
+DROP POLICY IF EXISTS "notes_app_access" ON public.notes;
+CREATE POLICY "notes_app_access" ON public.notes
+  FOR ALL USING (true) WITH CHECK (true);
+
+DROP POLICY IF EXISTS "routines_app_access" ON public.routines;
+CREATE POLICY "routines_app_access" ON public.routines
+  FOR ALL USING (true) WITH CHECK (true);
+
+DROP POLICY IF EXISTS "courses_app_access" ON public.courses;
+CREATE POLICY "courses_app_access" ON public.courses
+  FOR ALL USING (true) WITH CHECK (true);
+
+-- Optional stricter RLS:
+-- If Firebase is connected under Supabase > Authentication > Third-Party Auth
+-- and the Supabase client forwards the Firebase ID token via `accessToken`,
+-- replace the policies above with owner-only checks:
+--   USING ((auth.jwt()->>'sub') = user_id) WITH CHECK ((auth.jwt()->>'sub') = user_id)
