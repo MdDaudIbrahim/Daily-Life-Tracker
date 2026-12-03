@@ -1,19 +1,15 @@
 <!DOCTYPE html>
-<html>
+<html lang="en">
   <head>
-    <meta charset="utf-8">
+    <meta charset="utf-8" />
     <title>Daily Life Tracker</title>
-    <meta http-equiv="refresh" content="0; url=/Daily-Life-Tracker/">
-    <script type="text/javascript">
-      document.addEventListener("DOMContentLoaded", function () {
-        sessionStorage.redirect = location.pathname;
-        window.location.replace('/Daily-Life-Tracker/');
-      });
+    <meta http-equiv="refresh" content="0; url=/" />
+    <script>
+      sessionStorage.redirect = location.pathname + location.search + location.hash;
+      window.location.replace('/');
     </script>
   </head>
   <body>
-    <noscript>
-      <p>Please enable JavaScript to use this application.</p>
-    </noscript>
+    <noscript>Please enable JavaScript to use Daily Life Tracker.</noscript>
   </body>
 </html>

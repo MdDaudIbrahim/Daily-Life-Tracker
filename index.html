@@ -1,18 +1,40 @@
 <!DOCTYPE html>
-<html lang="en">
-<head>
+<html lang="en" data-theme="light">
+  <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-    <link rel="icon" href="./favicon.ico" type="image/x-icon" />
-    <meta property="og:title" content="Daily-Life-Tracker" />
-    <meta property="og:description" content="Your personal assistant for managing daily tasks and expenses." />
-    <meta property="og:image" content="URL_TO_YOUR_1024x1024_IMAGE" />
-    <meta property="og:url" content="YOUR_WEBSITE_URL" />
+    <link rel="icon" type="image/png" href="/favicon.png" />
+    <link rel="apple-touch-icon" href="/logo-mark.png" />
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <link
+      href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500;600&family=Plus+Jakarta+Sans:wght@500;600;700;800&display=swap"
+      rel="stylesheet"
+    />
+    <meta name="description" content="Daily Life Tracker - Track daily expenses, monthly budgets, routines, class schedules, cloud notes, live weather, and tech news." />
+    <meta property="og:title" content="Daily Life Tracker" />
+    <meta property="og:description" content="Personal web app for managing expenses, monthly budgets, daily routines, notes, weather, and tech news." />
+    <meta property="og:image" content="https://daily-life-trackers.netlify.app/logo-full.png" />
+    <meta property="og:url" content="https://daily-life-trackers.netlify.app/" />
     <meta property="og:type" content="website" />
+    <meta name="theme-color" content="#F9FAFB" />
     <title>Daily Life Tracker</title>
-</head>
-<body>
+    <script>
+      (function () {
+        try {
+          var saved = localStorage.getItem('dlt-theme');
+          var theme = saved === 'dark' || saved === 'light' ? saved : 'light';
+          document.documentElement.classList.toggle('dark', theme === 'dark');
+          document.documentElement.dataset.theme = theme;
+        } catch (e) {
+          document.documentElement.classList.remove('dark');
+          document.documentElement.dataset.theme = 'light';
+        }
+      })();
+    </script>
+  </head>
+  <body>
     <div id="root"></div>
-    <script type="module" src="./src/main.tsx"></script>
-</body>
+    <script type="module" src="/src/main.tsx"></script>
+  </body>
 </html>

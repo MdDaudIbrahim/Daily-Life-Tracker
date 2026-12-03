@@ -1,213 +1,469 @@
-import React, { useState, useEffect } from 'react';
-import { Plus, Search, Tag, Clock, X } from 'lucide-react';
+import React, { useEffect, useMemo, useState } from 'react';
+import { createPortal } from 'react-dom';
+import {
+  Plus,
+  Search,
+  X,
+  Edit2,
+  Trash2,
+  Clock,
+  AlertCircle,
+  FileText,
+  Copy,
+  Check,
+} from 'lucide-react';
+import AuthGuard from '../components/AuthGuard';
+import { useNotes, type Note } from '../hooks/useNotes';
 
-const Notes = () => {
-  const [notes, setNotes] = useState(() => {
-    const savedNotes = localStorage.getItem('notes');
-    return savedNotes ? JSON.parse(savedNotes) : [
-      {
-        id: 1,
-        title: 'Meeting Notes',
-        content: 'Discuss project timeline and deliverables',
-        category: 'Work',
-        date: '2024-02-20'
-      },
-      {
-        id: 2,
-        title: 'Shopping List',
-        content: 'Groceries and household items',
-        category: 'Personal',
-        date: '2024-02-19'
-      }
-    ];
-  });
+const Notes: React.FC = () => {
+  const { notes, loading, error, addNote, updateNote, deleteNote, refetch } = useNotes();
 
   const [isModalOpen, setIsModalOpen] = useState(false);
-  const [newNote, setNewNote] = useState({
-    title: '',
-    content: '',
-    category: 'Personal'
-  });
+  const [previewNote, setPreviewNote] = useState<Note | null>(null);
+  const [searchQuery, setSearchQuery] = useState('');
+  const [formState, setFormState] = useState({ title: '', content: '' });
   const [editingNoteId, setEditingNoteId] = useState<number | null>(null);
+  const [formError, setFormError] = useState<string | null>(null);
+  const [saving, setSaving] = useState(false);
+  const [copiedId, setCopiedId] = useState<number | null>(null);
 
-  const categories = ['Personal', 'Work', 'Ideas', 'Tasks', 'Other'];
-
-  // Add this useEffect to save notes to localStorage whenever they change
   useEffect(() => {
-    localStorage.setItem('notes', JSON.stringify(notes));
-  }, [notes]);
+    const anyOpen = isModalOpen || Boolean(previewNote);
+    if (!anyOpen) return;
+    const prevOverflow = document.body.style.overflow;
+    document.body.style.overflow = 'hidden';
 
-  const handleSubmit = (e: React.FormEvent) => {
-    e.preventDefault();
-    if (!newNote.title || !newNote.content) return;
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') {
+        setIsModalOpen(false);
+        setPreviewNote(null);
+      }
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => {
+      document.body.style.overflow = prevOverflow || '';
+      window.removeEventListener('keydown', onKeyDown);
+    };
+  }, [isModalOpen, previewNote]);
 
-    if (editingNoteId) {
-      // Update existing note
-      setNotes(notes.map(note => 
-        note.id === editingNoteId ? {
-          ...note,
-          title: newNote.title,
-          content: newNote.content,
-          category: newNote.category
-        } : note
-      ));
-    } else {
-      // Create new note
-      const note = {
-        id: Date.now(),
-        title: newNote.title,
-        content: newNote.content,
-        category: newNote.category,
-        date: new Date().toISOString().split('T')[0]
-      };
-      setNotes([note, ...notes]);
-    }
+  const filteredNotes = useMemo(() => {
+    const q = searchQuery.trim().toLowerCase();
+    if (!q) return notes;
+    return notes.filter(
+      (note) =>
+        note.title.toLowerCase().includes(q) || note.content.toLowerCase().includes(q)
+    );
+  }, [notes, searchQuery]);
 
-    setIsModalOpen(false);
-    setNewNote({ title: '', content: '', category: 'Personal' });
+  const openCreateModal = () => {
     setEditingNoteId(null);
-  };
-
-  const handleEdit = (note: typeof notes[0]) => {
-    setNewNote({
-      title: note.title,
-      content: note.content,
-      category: note.category
-    });
-    setEditingNoteId(note.id);
+    setFormState({ title: '', content: '' });
+    setFormError(null);
     setIsModalOpen(true);
   };
 
-  const handleDelete = (noteId: number) => {
-    setNotes(notes.filter(note => note.id !== noteId));
+  const openEditModal = (note: Note) => {
+    setEditingNoteId(note.id);
+    setFormState({ title: note.title, content: note.content });
+    setFormError(null);
+    setPreviewNote(null);
+    setIsModalOpen(true);
+  };
+
+  const closeModal = () => {
+    setIsModalOpen(false);
+    setEditingNoteId(null);
+    setFormError(null);
+    setFormState({ title: '', content: '' });
+  };
+
+  const handleSubmit = async (e: React.FormEvent) => {
+    e.preventDefault();
+    const title = formState.title.trim();
+    const content = formState.content.trim();
+    if (!title || !content) {
+      setFormError('Both title and content are required.');
+      return;
+    }
+
+    try {
+      setSaving(true);
+      setFormError(null);
+      if (editingNoteId !== null) {
+        await updateNote(editingNoteId, { title, content });
+      } else {
+        await addNote({ title, content });
+      }
+      closeModal();
+    } catch {
+      setFormError('Failed to save note. Please try again.');
+    } finally {
+      setSaving(false);
+    }
+  };
+
+  const handleDelete = async (noteId: number) => {
+    if (!window.confirm('Delete this note permanently?')) return;
+    try {
+      await deleteNote(noteId);
+      if (previewNote?.id === noteId) setPreviewNote(null);
+    } catch {
+      // error displayed via hook state
+    }
+  };
+
+  const handleCopy = async (note: Note) => {
+    try {
+      await navigator.clipboard.writeText(`${note.title}\n\n${note.content}`);
+      setCopiedId(note.id);
+      setTimeout(() => setCopiedId(null), 1800);
+    } catch {
+      // clipboard unavailable
+    }
+  };
+
+  const formatDate = (dateString: string) =>
+    new Date(dateString).toLocaleDateString('en-US', {
+      month: 'short',
+      day: 'numeric',
+      year: 'numeric',
+    });
+
+  const countWords = (text: string) => {
+    const trimmed = text.trim();
+    return trimmed ? trimmed.split(/\s+/).length : 0;
   };
 
   return (
-    <div className="space-y-6">
-      <div className="flex justify-between items-center">
-        <h1 className="text-3xl font-bold text-gray-900">Notes</h1>
-        <button 
-          onClick={() => setIsModalOpen(true)}
-          className="bg-blue-600 hover:bg-blue-700 text-white px-4 py-2 rounded-lg flex items-center space-x-2 transition-colors"
-        >
-          <Plus size={20} />
-          <span>New Note</span>
-        </button>
-      </div>
-
-      {/* Search and Filter */}
-      <div className="flex space-x-4">
-        <div className="flex-1 relative">
-          <Search className="absolute left-3 top-1/2 transform -translate-y-1/2 text-gray-400" size={20} />
-          <input
-            type="text"
-            placeholder="Search notes..."
-            className="w-full pl-10 pr-4 py-2 border border-gray-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500"
-          />
-        </div>
-        <select className="px-4 py-2 border border-gray-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500">
-          <option value="">All Categories</option>
-          {categories.map((category) => (
-            <option key={category} value={category}>{category}</option>
-          ))}
-        </select>
-      </div>
-
-      {/* Notes Grid */}
-      <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
-        {notes.map((note) => (
-          <div key={note.id} className="bg-white p-6 rounded-lg shadow-sm hover:shadow-md transition-shadow">
-            <div className="flex items-center justify-between mb-4">
-              <h2 className="text-xl font-semibold text-gray-900">{note.title}</h2>
-              <div className="flex items-center space-x-2">
-                <button
-                  onClick={() => handleEdit(note)}
-                  className="p-1 hover:bg-gray-100 rounded-full"
-                >
-                  <svg xmlns="http://www.w3.org/2000/svg" className="h-5 w-5 text-gray-500" viewBox="0 0 20 20" fill="currentColor">
-                    <path d="M13.586 3.586a2 2 0 112.828 2.828l-8.793 8.793-3.536 1.414 1.414-3.536 8.793-8.793z" />
-                  </svg>
-                </button>
-                <button
-                  onClick={() => handleDelete(note.id)}
-                  className="p-1 hover:bg-red-100 rounded-full"
-                >
-                  <svg xmlns="http://www.w3.org/2000/svg" className="h-5 w-5 text-red-500" viewBox="0 0 20 20" fill="currentColor">
-                    <path d="M10 9.586L4.293 3.879 3.879 4.293 9.586 10l-5.707 5.707 0.414 0.414L10 10.414l5.707 5.707 0.414-0.414L10 9.586z" />
-                  </svg>
-                </button>
-                <span className="px-2 py-1 bg-blue-100 text-blue-800 text-sm rounded-full">
-                  {note.category}
-                </span>
-              </div>
-            </div>
-            <p className="text-gray-600 mb-4 line-clamp-3">{note.content}</p>
-            <div className="flex items-center text-sm text-gray-500">
-              <Clock size={16} className="mr-2" />
-              <span>{note.date}</span>
-            </div>
+    <AuthGuard featureName="Notes Workspace">
+      <div className="space-y-6">
+        {/* Header */}
+        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+          <div>
+            <h1 className="text-3xl font-bold text-ink">Notes Workspace</h1>
+            <p className="text-sm text-ink-secondary mt-1">
+              Capture structured thoughts, study guides, and daily reference notes.
+            </p>
           </div>
-        ))}
-      </div>
+          <button type="button" onClick={openCreateModal} className="btn-primary self-start sm:self-auto">
+            <Plus size={16} />
+            <span>New Note</span>
+          </button>
+        </div>
 
-      {/* Add Note Modal */}
-      {isModalOpen && (
-        <div className="fixed inset-0 bg-black bg-opacity-50 flex items-center justify-center z-50">
-          <div className="bg-white rounded-lg p-6 w-full max-w-md">
-            <div className="flex justify-between items-center mb-4">
-              <h3 className="text-lg font-semibold text-gray-900">
-                {editingNoteId ? 'Edit Note' : 'Create New Note'}
-              </h3>
-              <button 
-                onClick={() => setIsModalOpen(false)}
-                className="text-gray-400 hover:text-gray-600"
-              >
-                <X size={20} />
-              </button>
-            </div>
-            <form onSubmit={handleSubmit} className="space-y-4">
-              <div>
-                <label className="block text-sm font-medium text-gray-700 mb-1">Title</label>
-                <input
-                  type="text"
-                  value={newNote.title}
-                  onChange={(e) => setNewNote({ ...newNote, title: e.target.value })}
-                  className="w-full px-3 py-2 border border-gray-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500"
-                  placeholder="Note title"
-                />
-              </div>
-              <div>
-                <label className="block text-sm font-medium text-gray-700 mb-1">Category</label>
-                <select
-                  value={newNote.category}
-                  onChange={(e) => setNewNote({ ...newNote, category: e.target.value })}
-                  className="w-full px-3 py-2 border border-gray-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500"
-                >
-                  {categories.map((category) => (
-                    <option key={category} value={category}>{category}</option>
-                  ))}
-                </select>
-              </div>
-              <div>
-                <label className="block text-sm font-medium text-gray-700 mb-1">Content</label>
-                <textarea
-                  value={newNote.content}
-                  onChange={(e) => setNewNote({ ...newNote, content: e.target.value })}
-                  className="w-full px-3 py-2 border border-gray-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500 h-32"
-                  placeholder="Write your note here..."
-                />
-              </div>
+        {/* Search Toolbar */}
+        <div className="flex flex-col sm:flex-row items-stretch sm:items-center gap-3">
+          <div className="relative flex-1">
+            <Search
+              size={16}
+              className="absolute left-3.5 top-1/2 -translate-y-1/2 text-ink-muted pointer-events-none"
+            />
+            <input
+              type="text"
+              value={searchQuery}
+              onChange={(e) => setSearchQuery(e.target.value)}
+              placeholder="Search notes by title or content..."
+              aria-label="Search notes"
+              className="input-field pl-10 pr-10"
+            />
+            {searchQuery && (
               <button
-                type="submit"
-                className="w-full bg-blue-600 hover:bg-blue-700 text-white py-2 rounded-lg transition-colors"
+                type="button"
+                onClick={() => setSearchQuery('')}
+                className="absolute right-3 top-1/2 -translate-y-1/2 text-ink-muted hover:text-ink"
+                aria-label="Clear search"
               >
-                {editingNoteId ? 'Save Changes' : 'Create Note'}
+                <X size={15} />
               </button>
-            </form>
+            )}
           </div>
+          <span className="font-mono text-xs text-ink-muted px-3 py-2.5 rounded-xl bg-surface border border-hairline text-center">
+            {filteredNotes.length} of {notes.length} note{notes.length === 1 ? '' : 's'}
+          </span>
         </div>
-      )}
-    </div>
+
+        {/* Loading */}
+        {loading && (
+          <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
+            {[1, 2, 3].map((n) => (
+              <div key={n} className="surface-card p-6 space-y-3 animate-pulse">
+                <div className="h-5 w-2/3 rounded bg-subtle" />
+                <div className="h-3.5 w-full rounded bg-subtle" />
+                <div className="h-3.5 w-5/6 rounded bg-subtle" />
+                <div className="h-3.5 w-1/2 rounded bg-subtle" />
+              </div>
+            ))}
+          </div>
+        )}
+
+        {/* Error */}
+        {error && (
+          <div className="p-4 rounded-2xl bg-red-500/10 border border-red-500/25 flex items-center gap-3 text-sm text-red-400">
+            <AlertCircle size={18} className="shrink-0" />
+            <span className="flex-1">{error}</span>
+            <button type="button" onClick={() => void refetch()} className="btn-secondary py-1.5 text-xs">
+              Retry
+            </button>
+          </div>
+        )}
+
+        {/* Empty State */}
+        {!loading && !error && filteredNotes.length === 0 && (
+          <div className="surface-card py-16 px-6 text-center space-y-4">
+            <div className="w-12 h-12 mx-auto rounded-2xl bg-accent-soft text-accent flex items-center justify-center">
+              <FileText size={22} />
+            </div>
+            <div className="space-y-1">
+              <h2 className="text-lg font-semibold text-ink">
+                {searchQuery ? 'No matching notes' : 'Your workspace is empty'}
+              </h2>
+              <p className="text-sm text-ink-secondary max-w-md mx-auto">
+                {searchQuery
+                  ? `No notes contain "${searchQuery}". Try another keyword.`
+                  : 'Create your first note to store ideas, study summaries, or meeting checklists.'}
+              </p>
+            </div>
+            {!searchQuery && (
+              <button type="button" onClick={openCreateModal} className="btn-primary">
+                <Plus size={16} />
+                <span>Create First Note</span>
+              </button>
+            )}
+          </div>
+        )}
+
+        {/* Notes Grid */}
+        {!loading && !error && filteredNotes.length > 0 && (
+          <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
+            {filteredNotes.map((note) => (
+              <article
+                key={note.id}
+                onClick={() => setPreviewNote(note)}
+                className="surface-card-interactive p-5 flex flex-col justify-between gap-4 cursor-pointer group"
+              >
+                <div className="space-y-2.5">
+                  <div className="flex items-start justify-between gap-2">
+                    <h2 className="text-base font-semibold text-ink line-clamp-2 group-hover:text-accent transition-colors">
+                      {note.title}
+                    </h2>
+                    <div className="flex items-center gap-1 shrink-0 sm:opacity-0 sm:group-hover:opacity-100 transition-opacity">
+                      <button
+                        type="button"
+                        onClick={(e) => {
+                          e.stopPropagation();
+                          openEditModal(note);
+                        }}
+                        className="p-1.5 rounded-lg text-ink-muted hover:text-accent hover:bg-subtle transition-colors"
+                        aria-label={`Edit ${note.title}`}
+                        title="Edit note"
+                      >
+                        <Edit2 size={14} />
+                      </button>
+                      <button
+                        type="button"
+                        onClick={(e) => {
+                          e.stopPropagation();
+                          void handleDelete(note.id);
+                        }}
+                        className="p-1.5 rounded-lg text-ink-muted hover:text-red-500 hover:bg-subtle transition-colors"
+                        aria-label={`Delete ${note.title}`}
+                        title="Delete note"
+                      >
+                        <Trash2 size={14} />
+                      </button>
+                    </div>
+                  </div>
+
+                  <p className="text-sm text-ink-secondary leading-relaxed line-clamp-4 whitespace-pre-line">
+                    {note.content}
+                  </p>
+                </div>
+
+                <div className="flex items-center justify-between pt-3 border-t border-hairline text-xs text-ink-muted font-mono">
+                  <span className="inline-flex items-center gap-1.5">
+                    <Clock size={12} />
+                    {formatDate(note.updated_at)}
+                  </span>
+                  <span>{countWords(note.content)} words</span>
+                </div>
+              </article>
+            ))}
+          </div>
+        )}
+
+        {/* Reader Preview Modal */}
+        {previewNote &&
+          createPortal(
+            <div
+              className="fixed inset-0 z-[9999] bg-black/70 backdrop-blur-sm flex items-center justify-center p-4"
+              onClick={() => setPreviewNote(null)}
+            >
+              <div
+                className="surface-card w-full max-w-2xl max-h-[88vh] flex flex-col shadow-elevated overflow-hidden"
+                onClick={(e) => e.stopPropagation()}
+                role="dialog"
+                aria-modal="true"
+                aria-labelledby="preview-note-title"
+              >
+                <div className="p-6 border-b border-hairline flex items-start justify-between gap-4">
+                  <div className="min-w-0">
+                    <h2 id="preview-note-title" className="text-2xl font-bold text-ink leading-tight">
+                      {previewNote.title}
+                    </h2>
+                    <div className="flex flex-wrap items-center gap-3 mt-2 text-xs font-mono text-ink-muted">
+                      <span className="inline-flex items-center gap-1">
+                        <Clock size={12} />
+                        Updated {formatDate(previewNote.updated_at)}
+                      </span>
+                      <span>·</span>
+                      <span>{countWords(previewNote.content)} words</span>
+                      <span>·</span>
+                      <span>{previewNote.content.length} chars</span>
+                    </div>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() => setPreviewNote(null)}
+                    className="p-1.5 rounded-lg text-ink-muted hover:text-ink hover:bg-subtle transition-colors shrink-0"
+                    aria-label="Close preview"
+                  >
+                    <X size={20} />
+                  </button>
+                </div>
+
+                <div className="p-6 overflow-y-auto flex-1">
+                  <p className="text-sm sm:text-[15px] text-ink-secondary leading-7 whitespace-pre-wrap">
+                    {previewNote.content}
+                  </p>
+                </div>
+
+                <div className="p-4 sm:px-6 border-t border-hairline bg-elevated flex flex-wrap items-center justify-between gap-2.5">
+                  <button
+                    type="button"
+                    onClick={() => void handleCopy(previewNote)}
+                    className="btn-secondary text-xs"
+                  >
+                    {copiedId === previewNote.id ? (
+                      <>
+                        <Check size={14} className="text-emerald-500" />
+                        <span>Copied</span>
+                      </>
+                    ) : (
+                      <>
+                        <Copy size={14} />
+                        <span>Copy Text</span>
+                      </>
+                    )}
+                  </button>
+                  <div className="flex items-center gap-2">
+                    <button
+                      type="button"
+                      onClick={() => openEditModal(previewNote)}
+                      className="btn-primary text-xs"
+                    >
+                      <Edit2 size={14} />
+                      <span>Edit</span>
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => void handleDelete(previewNote.id)}
+                      className="btn-danger-soft text-xs"
+                    >
+                      <Trash2 size={14} />
+                      <span>Delete</span>
+                    </button>
+                  </div>
+                </div>
+              </div>
+            </div>,
+            document.body
+          )}
+
+        {/* Create / Edit Modal */}
+        {isModalOpen &&
+          createPortal(
+            <div
+              className="fixed inset-0 z-[9999] bg-black/70 backdrop-blur-sm flex items-center justify-center p-4"
+              onClick={closeModal}
+            >
+              <div
+                className="surface-card w-full max-w-lg p-6 shadow-elevated space-y-5"
+                onClick={(e) => e.stopPropagation()}
+                role="dialog"
+                aria-modal="true"
+                aria-labelledby="note-modal-title"
+              >
+                <div className="flex items-center justify-between">
+                  <h3 id="note-modal-title" className="text-lg font-bold text-ink">
+                    {editingNoteId !== null ? 'Edit Note' : 'Create Note'}
+                  </h3>
+                  <button
+                    type="button"
+                    onClick={closeModal}
+                    className="p-1.5 rounded-lg text-ink-muted hover:text-ink hover:bg-subtle transition-colors"
+                    aria-label="Close modal"
+                  >
+                    <X size={18} />
+                  </button>
+                </div>
+
+                {formError && (
+                  <div className="p-3 rounded-xl bg-red-500/10 border border-red-500/20 text-xs text-red-400">
+                    {formError}
+                  </div>
+                )}
+
+                <form onSubmit={(e) => void handleSubmit(e)} className="space-y-4">
+                  <div>
+                    <label htmlFor="note-title" className="block text-xs font-medium text-ink-secondary mb-1.5">
+                      Title
+                    </label>
+                    <input
+                      id="note-title"
+                      type="text"
+                      value={formState.title}
+                      onChange={(e) => setFormState({ ...formState, title: e.target.value })}
+                      className="input-field"
+                      placeholder="Give your note a clear headline..."
+                      required
+                      autoFocus
+                    />
+                  </div>
+
+                  <div>
+                    <label htmlFor="note-content" className="block text-xs font-medium text-ink-secondary mb-1.5">
+                      Content
+                    </label>
+                    <textarea
+                      id="note-content"
+                      value={formState.content}
+                      onChange={(e) => setFormState({ ...formState, content: e.target.value })}
+                      className="input-field resize-y min-h-[180px]"
+                      placeholder="Write your thoughts, bullet points, or study notes..."
+                      rows={8}
+                      required
+                    />
+                  </div>
+
+                  <div className="flex gap-2.5 pt-2">
+                    <button type="button" onClick={closeModal} className="btn-secondary flex-1">
+                      Cancel
+                    </button>
+                    <button type="submit" disabled={saving} className="btn-primary flex-1">
+                      {saving
+                        ? 'Saving...'
+                        : editingNoteId !== null
+                          ? 'Save Changes'
+                          : 'Create Note'}
+                    </button>
+                  </div>
+                </form>
+              </div>
+            </div>,
+            document.body
+          )}
+      </div>
+    </AuthGuard>
   );
 };
 

@@ -1,23 +1,21 @@
 {
   "name": "daily-life-tracker",
-  "homepage": "https://mddaudibrahim.github.io/Daily-Life-Tracker/",
+  "homepage": "https://daily-life-trackers.netlify.app/",
   "private": true,
-  "version": "0.0.0",
+  "version": "1.0.0",
   "type": "module",
   "scripts": {
     "dev": "vite",
     "build": "vite build",
     "lint": "eslint .",
-    "preview": "vite preview",
-    "predeploy": "npm run build",
-    "deploy": "gh-pages -d dist"
+    "preview": "vite preview"
   },
   "dependencies": {
-    "@supabase/supabase-js": "^2.39.7",
+    "@supabase/supabase-js": "^2.120.0",
     "date-fns": "^3.3.1",
+    "firebase": "^12.3.0",
     "gh-pages": "^6.3.0",
     "lucide-react": "^0.344.0",
-    "openai": "^4.28.4",
     "react": "^18.3.1",
     "react-dom": "^18.3.1",
     "react-router-dom": "^6.22.2",
